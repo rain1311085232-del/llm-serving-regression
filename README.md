@@ -4,6 +4,33 @@
 
 > **English.** A reproducible before-and-after acceptance check for LLM serving changes. Run vLLM's serving benchmark on a pinned mixed-length workload, preserve per-request evidence, and decide whether the candidate meets latency, throughput, and error-rate gates.
 
+## 首组实测
+
+单张 DCU、FP16、vLLM 0.21 系版本、固定的 SmolLM2-135M-Instruct 模型。把 `max_num_batched_tokens` 从 **128** 调到 **512**。每个负载点做两轮配对，交换基线和候选的运行次序。每轮使用同一组 96 个合成请求，其中 72 个短请求和 24 个长请求，成功请求都生成 16 个 token。
+
+- **8 请求/秒，通过。** 短请求 P95 首 token 延迟的跨轮中位数约 **412 → 121 毫秒**，低于预设的 500 毫秒验收线。
+- **32 请求/秒，未通过。** 输出吞吐约 **173 → 202 token/秒**，提高约 **17%**。短请求 P95 首 token 延迟仍约 **4.09 秒**。
+
+![单卡实测，纵轴为对数刻度。两组配置在 8 请求每秒均低于 500 毫秒，在 32 请求每秒均超过 500 毫秒。](reports/accelerator/latency.png)
+
+[逐轮验收报告](reports/accelerator/report.md) · [逐请求数据](reports/accelerator/runs) · [实测配置](examples/accelerator/study.json)
+
+用已有数据重生成报告和图，Python 本机即可。图需要 Matplotlib。
+
+```console
+python regression.py report --study examples/accelerator/study.json --runs reports/accelerator/runs --output out/accelerator.md
+python plot.py --study examples/accelerator/study.json --runs reports/accelerator/runs --output out/accelerator.png
+```
+
+速率指客户端投放速率。该实验是两档短时负载的验收试验，持续承载能力还需要更长时间和更多负载点验证。
+
+在兼容的 vLLM 0.21 系 DCU 环境中，可使用已下载的[固定模型快照](https://huggingface.co/HuggingFaceTB/SmolLM2-135M-Instruct/tree/ee72e5415c002e8fc0566a191a07c0b2b708875a)复跑。选择一张空闲卡和可用的回环端口。配置文件固定了标准 GPU worker、每轮请求数和验收阈值。
+
+```bash
+python examples/run_study.py --study examples/accelerator/study.json \
+  --model /path/to/model/snapshot --output out/accelerator
+```
+
 ## 快速体验
 
 报告和测试只用 Python 3.10+ 标准库。[样例验收报告](reports/demo/report.md)和[样例图](reports/demo/latency.png)展示通过、失败和阈值的呈现方式。演示使用人工生成的计时数据。
@@ -21,7 +48,7 @@ python plot.py --study out/demo/study.json --runs out/demo/runs --output out/dem
 
 ## 实测方法
 
-1. 在 [study.json](examples/cpu/study.json) 固定模型、版本、设备、配置差异、到达速率和验收阈值。与验收方约定阈值后开始跑。
+1. 在 [study.json](examples/accelerator/study.json) 固定模型、版本、设备、配置差异、到达速率和验收阈值。与验收方约定阈值后开始跑。
 2. 生成一份确定性的合成长短请求，同一文件用于基线和候选。用 vLLM 自带的 [`bench serve`](https://docs.vllm.ai/en/stable/cli/bench/serve/) 发送请求。保留输入长度、输出 token 数、首 token 时间和失败标记。端点地址、请求正文、生成内容和错误正文留在采集侧。
 3. 每个负载点至少做两轮配对对照，交换运行次序。报告按轮计算短请求的 P95 首 token 延迟（TTFT），再展示跨轮变化。候选同时满足延迟绝对阈值、相对基线的吞吐阈值和失败率上限，才算通过。配对结论矛盾时标为 `INCONCLUSIVE`。
 
@@ -43,8 +70,8 @@ python plot.py --study examples/cpu/study.json --runs out/cpu/runs --output out/
 
 ## 接下来验证
 
-- 同配置重复测量，估计尾延迟波动，再用目标负载决定微小差异是否值得采用。
+- 在 8 和 32 请求/秒之间加测中间负载，延长观察窗口，并用同配置重复测量估计尾延迟波动。
 - 当短请求尾延迟上升时，加入服务端排队与 prefill 指标，检验瓶颈归因。
-- 在单卡加速器上验证新配置是否仍达标。CPU 结果的适用范围限于报告记录的设备、模型和负载。
+- 在另一套推理环境复测同一份负载，检查结论能否迁移到其他设备和框架构建。
 
 算子侧的实验与方法见 [Paged KV Cache Lab](https://github.com/rain1311085232-del/paged-kv-lab)。

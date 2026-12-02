@@ -41,7 +41,7 @@ def main():
             if values:
                 axes.vlines(rate, min(values), max(values), color=color, alpha=0.65, linewidth=2.5)
     axes.axhline(gate_ms, linestyle="--", color="#54616f", label="Latency gate")
-    if observed_ms and gate_ms > 5 * max(observed_ms):
+    if observed_ms and max(gate_ms, max(observed_ms)) > 12 * min(gate_ms, min(observed_ms)):
         axes.set_yscale("log")
         axes.set_ylabel("P95 time to first token (ms, log scale)")
     else:
