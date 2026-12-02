@@ -2,8 +2,9 @@ import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
-from regression import Metrics, digest, gate, normalize, p95, read_pairs, report, run_path, workload, write_json
+from regression import Metrics, capture, digest, gate, normalize, p95, read_pairs, report, run_path, workload, write_json
 
 
 class RegressionTests(unittest.TestCase):
@@ -69,6 +70,31 @@ class RegressionTests(unittest.TestCase):
         }, self.plan, 2)
         self.assertEqual(result["requests"][1], [300, 0, None, True])
         self.assertNotIn("private", json.dumps(result))
+
+    def test_capture_rejects_a_client_default_that_overrides_output_lengths(self):
+        self.plan_file.unlink()
+        self.plan["evidence"] = "measured"
+        write_json(self.plan_file, self.plan)
+        dataset = self.root / "workload.jsonl"
+        dataset.write_text('{"prompt":"example","output_tokens":16}\n' * 4, encoding="utf-8")
+
+        def fake_client(command, check):
+            self.assertTrue(check)
+            offset = command.index("--custom-output-len")
+            self.assertEqual(command[offset + 1], "-1")
+            directory = Path(command[command.index("--result-dir") + 1])
+            write_json(directory / "result.json", {
+                "model_id": "tiny-model", "request_rate": 2, "backend": "openai",
+                "max_concurrency": None, "burstiness": 1, "duration": 2, "completed": 4,
+                "input_lens": [32, 300, 36, 34], "output_lens": [256] * 4,
+                "ttfts": [0.09] * 4, "errors": [""] * 4,
+            })
+
+        with patch("regression.subprocess.run", side_effect=fake_client):
+            with self.assertRaisesRegex(ValueError, "requested output-token counts"):
+                capture(self.plan_file, dataset, self.root, "baseline", 2, 1,
+                        "http://127.0.0.1:8765", "vllm", self.root)
+        self.assertFalse(run_path(self.root, 2, "baseline", 1).exists())
 
     def test_workload_is_reproducible_and_p95_uses_nearest_rank(self):
         first, second = self.root / "a.jsonl", self.root / "b.jsonl"

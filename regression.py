@@ -122,10 +122,12 @@ def capture(plan_path, dataset, directory, variant, rate, repeat, base_url, exec
     plan_hash = digest(plan_path)
     require(plan["evidence"] == "measured", "capture requires a measured study")
     require(rate in plan["rates"] and 1 <= repeat <= plan["repeats"], "run is outside study")
-    with dataset.open(encoding="utf-8") as handle:
-        require(sum(1 for line in handle if line.strip()) == plan["requests"],
-                "workload line count differs from the study")
     dataset_hash = digest(dataset)
+    with dataset.open(encoding="utf-8") as handle:
+        output_lengths = [json.loads(line)["output_tokens"] for line in handle if line.strip()]
+    require(len(output_lengths) == plan["requests"], "workload line count differs from the study")
+    require(all(type(length) is int and length > 0 for length in output_lengths),
+            "each prompt must specify a positive output token count")
     destination = run_path(directory, rate, variant, repeat)
     require(not destination.exists(), f"run already recorded: {destination}")
     directory.mkdir(parents=True, exist_ok=True)
@@ -135,15 +137,19 @@ def capture(plan_path, dataset, directory, variant, rate, repeat, base_url, exec
             "--base-url", base_url, "--model", plan["model"], "--tokenizer", str(tokenizer),
             "--dataset-name", "custom",
             "--dataset-path", str(dataset), "--num-prompts", str(plan["requests"]),
-            "--no-oversample", "--skip-chat-template", "--disable-shuffle",
+            "--no-oversample", "--skip-chat-template", "--disable-shuffle", "--custom-output-len", "-1",
             "--seed", str(plan["seed"]), "--request-rate", str(rate), "--burstiness", "1",
-            "--num-warmups", "4", "--ignore-eos", "--save-result", "--save-detailed",
+            "--num-warmups", "4", "--ignore-eos", "--temperature", "0", "--disable-tqdm",
+            "--save-result", "--save-detailed",
             "--result-dir", temporary, "--result-filename", "result.json",
         ], check=True)
         raw = read_json(Path(temporary) / "result.json")
     require(digest(dataset) == dataset_hash, "workload changed during capture")
     require(digest(plan_path) == plan_hash, "study changed during capture")
     result = normalize(raw, plan, rate)
+    require(all(failed or tokens == expected
+                for (_, tokens, _, failed), expected in zip(result["requests"], output_lengths)),
+            "successful responses must match the requested output-token counts")
     result.update({"study_sha256": plan_hash, "workload_sha256": dataset_hash,
                    "variant": variant, "rate": rate, "repeat": repeat})
     summarize(result, plan)

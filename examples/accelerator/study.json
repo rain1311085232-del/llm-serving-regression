@@ -5,7 +5,7 @@
   "model": "HuggingFaceTB/SmolLM2-135M-Instruct",
   "revision": "ee72e5415c002e8fc0566a191a07c0b2b708875a",
   "engine": "vLLM 0.21-based build",
-  "hardware": "Single DCU accelerator, FP16",
+  "hardware": "Single DCU accelerator, FP16, standard GPU worker",
   "variants": {
     "baseline": "max_num_batched_tokens=128",
     "candidate": "max_num_batched_tokens=512"
@@ -13,7 +13,8 @@
   "server": {
     "args": ["--dtype", "half", "--enforce-eager", "--max-model-len", "768",
              "--max-num-seqs", "8", "--enable-chunked-prefill", "--no-enable-prefix-caching",
-             "--gpu-memory-utilization", "0.15"],
+             "--gpu-memory-utilization", "0.15",
+             "--worker-cls", "vllm.v1.worker.gpu_worker.Worker"],
     "variable": "--max-num-batched-tokens",
     "baseline": 128,
     "candidate": 512
