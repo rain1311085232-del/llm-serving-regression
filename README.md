@@ -6,7 +6,7 @@
 
 ## 快速体验
 
-报告和测试只用 Python 3.10+ 标准库。演示用明确标注的样例数据覆盖通过和失败的场景。
+报告和测试只用 Python 3.10+ 标准库。[样例验收报告](reports/demo/report.md)和[样例图](reports/demo/latency.png)展示通过、失败和阈值的呈现方式。演示使用人工生成的计时数据。
 
 ```console
 python examples/demo.py out/demo
