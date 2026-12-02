@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "title": "Does a larger batch-token budget pass short-request latency gates?",
+  "evidence": "measured",
+  "model": "HuggingFaceTB/SmolLM2-135M-Instruct",
+  "revision": "ee72e5415c002e8fc0566a191a07c0b2b708875a",
+  "engine": "vLLM 0.19.0+cpu",
+  "hardware": "Intel Core i7-7700HQ (AVX2), 4 inference threads, Ubuntu 22.04 on WSL2",
+  "variants": {
+    "baseline": "max_num_batched_tokens=128",
+    "candidate": "max_num_batched_tokens=512"
+  },
+  "server": {
+    "args": ["--dtype", "float32", "--enforce-eager", "--max-model-len", "768",
+             "--max-num-seqs", "8", "--enable-chunked-prefill", "--no-enable-prefix-caching"],
+    "variable": "--max-num-batched-tokens",
+    "baseline": 128,
+    "candidate": 512
+  },
+  "requests": 64,
+  "repeats": 2,
+  "rates": [2, 6],
+  "seed": 17,
+  "short_max_tokens": 96,
+  "long_min_tokens": 128,
+  "gates": {
+    "min_short_samples": 40,
+    "short_p95_ms": 1000,
+    "error_pct": 0,
+    "min_output_tps_ratio": 0.95
+  }
+}

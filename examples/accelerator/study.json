@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "title": "Mixed prompt lengths and batch-token budget",
+  "evidence": "measured",
+  "model": "HuggingFaceTB/SmolLM2-135M-Instruct",
+  "revision": "ee72e5415c002e8fc0566a191a07c0b2b708875a",
+  "engine": "vLLM 0.21-based build",
+  "hardware": "Single DCU accelerator, FP16",
+  "variants": {
+    "baseline": "max_num_batched_tokens=128",
+    "candidate": "max_num_batched_tokens=512"
+  },
+  "server": {
+    "args": ["--dtype", "half", "--enforce-eager", "--max-model-len", "768",
+             "--max-num-seqs", "8", "--enable-chunked-prefill", "--no-enable-prefix-caching",
+             "--gpu-memory-utilization", "0.15"],
+    "variable": "--max-num-batched-tokens",
+    "baseline": 128,
+    "candidate": 512
+  },
+  "requests": 96,
+  "repeats": 2,
+  "rates": [8, 32],
+  "seed": 17,
+  "short_max_tokens": 96,
+  "long_min_tokens": 128,
+  "gates": {
+    "min_short_samples": 64,
+    "short_p95_ms": 500,
+    "error_pct": 0,
+    "min_output_tps_ratio": 0.95
+  }
+}
